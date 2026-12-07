@@ -1,4 +1,5 @@
-"""Model-Family Prompt Adapter Registry (XML for Claude, Markdown for GPT, Context-First for Gemini) (Day 36)."""
+"""Model-Family Prompt Adapter Registry (XML for Claude, Markdown for GPT, Context-First for Gemini)."""
+
 from __future__ import annotations
 
 from llm_gateway.domain.ast import CanonicalMessage, SemanticPrompt
@@ -12,9 +13,7 @@ class PromptAdapterRegistry:
         joined_docs = "\n\n".join(prompt.context_docs)
         few_shot_block = ""
         if prompt.few_shot_examples:
-            pairs = [
-                f"Input: {inp}\nOutput: {out}" for inp, out in prompt.few_shot_examples
-            ]
+            pairs = [f"Input: {inp}\nOutput: {out}" for inp, out in prompt.few_shot_examples]
             few_shot_block = "\n\n".join(pairs)
 
         if family == "anthropic":

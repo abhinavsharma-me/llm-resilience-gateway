@@ -1,5 +1,7 @@
 """Example: Implementing a custom LLMProviderAdapter (e.g., self-hosted vLLM or Ollama)."""
+
 from typing import Any
+
 from llm_gateway import CanonicalMessage, CanonicalResponse, TokenUsage
 
 

@@ -1,4 +1,5 @@
 """Driven Port for Distributed State (Redis with Local In-Memory Fail-Open Fallback)."""
+
 from __future__ import annotations
 
 from typing import Protocol, runtime_checkable
@@ -16,6 +17,4 @@ class StateStorePort(Protocol):
     async def token_bucket_consume(
         self, key: str, capacity: float, refill_per_sec: float, cost: float, ttl_sec: int
     ) -> tuple[bool, float, int]: ...
-    async def token_bucket_refund(
-        self, key: str, capacity: float, refund: float, ttl_sec: int
-    ) -> None: ...
+    async def token_bucket_refund(self, key: str, capacity: float, refund: float, ttl_sec: int) -> None: ...

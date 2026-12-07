@@ -1,4 +1,5 @@
 """OpenRouter Driven Adapter (OpenAI-compatible multi-model open-weight aggregator)."""
+
 from __future__ import annotations
 
 from typing import Any

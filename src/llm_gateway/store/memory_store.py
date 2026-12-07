@@ -1,4 +1,5 @@
 """Zero-dependency In-Memory StateStorePort (for local dev, tests, and Redis fail-open fallback)."""
+
 from __future__ import annotations
 
 import math
@@ -70,9 +71,7 @@ class InMemoryStateStore:
         self._buckets[key] = (tokens, now_ms, now_mono + ttl_sec)
         return False, math.floor(tokens), retry_ms
 
-    async def token_bucket_refund(
-        self, key: str, capacity: float, refund: float, ttl_sec: int
-    ) -> None:
+    async def token_bucket_refund(self, key: str, capacity: float, refund: float, ttl_sec: int) -> None:
         if refund <= 0:
             return
         now_mono = self._now()

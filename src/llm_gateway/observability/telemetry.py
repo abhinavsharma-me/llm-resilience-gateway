@@ -3,14 +3,17 @@
 Works seamlessly with opentelemetry-api when installed, and provides an in-memory
 span recorder fallback so users and CI tests can inspect every gen_ai.* attribute.
 """
+
 from __future__ import annotations
 
+from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import Any, Iterator
+from typing import Any
 
+otel_trace: Any
 try:
-    from opentelemetry import trace as otel_trace  # type: ignore
+    from opentelemetry import trace as otel_trace
 except ImportError:
     otel_trace = None
 
@@ -56,7 +59,7 @@ class GatewayTelemetry:
         fallback_triggered: bool,
     ) -> Iterator[RecordedSpan]:
         local_span = RecordedSpan(name="llm.complete")
-        base_attrs = {
+        base_attrs: dict[str, str | int | bool] = {
             "gen_ai.system": PROVIDER_TO_GEN_AI_SYSTEM.get(provider, provider),
             "gen_ai.request.model": request_model,
             "gateway.tenant_id": tenant_id,

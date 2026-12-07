@@ -2,7 +2,7 @@ from .bulkhead import BulkheadFullError, BulkheadPool
 from .circuit_breaker import CBState, CircuitBreakerStore
 from .degradation import GracefulDegradationHandler, GradualRampController
 from .error_normalizer import ProviderErrorNormalizer
-from .rate_limiter import RateLimitExceededError, RateLimiterStore
+from .rate_limiter import RateLimiterStore, RateLimitExceededError
 from .retry import RetryBudget, full_jitter_delay
 from .singleflight import SingleflightCoalescer
 

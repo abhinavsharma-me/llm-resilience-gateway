@@ -3,11 +3,12 @@
 Zero vendor SDK imports are permitted in this module. All external providers
 translate to and from these canonical types inside their Driven Adapters.
 """
+
 from __future__ import annotations
 
 import hashlib
 import json
-from typing import Any, Literal, Union
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -37,7 +38,7 @@ class ToolResultBlock(BaseModel):
     is_error: bool = False
 
 
-ContentBlock = Union[TextBlock, ThinkingBlock, ToolUseBlock, ToolResultBlock]
+ContentBlock = TextBlock | ThinkingBlock | ToolUseBlock | ToolResultBlock
 
 
 class CanonicalMessage(BaseModel):
@@ -45,7 +46,7 @@ class CanonicalMessage(BaseModel):
     blocks: list[ContentBlock]
 
     @classmethod
-    def text(cls, role: Literal["system", "user", "assistant", "tool"], content: str) -> "CanonicalMessage":
+    def text(cls, role: Literal["system", "user", "assistant", "tool"], content: str) -> CanonicalMessage:
         return cls(role=role, blocks=[TextBlock(text=content)])
 
     def plain_text(self) -> str:
@@ -54,6 +55,7 @@ class CanonicalMessage(BaseModel):
 
 class SemanticPrompt(BaseModel):
     """Structured semantic prompt rendered per model family via PromptAdapterRegistry."""
+
     instructions: str
     context_docs: list[str] = Field(default_factory=list)
     query: str
@@ -62,6 +64,7 @@ class SemanticPrompt(BaseModel):
 
 class TenantCompliancePolicy(BaseModel):
     """Hard compliance predicates evaluated BEFORE utility scoring."""
+
     allowed_regions: list[str] = Field(default_factory=lambda: ["us", "eu"])
     requires_baa: bool = False
     requires_zdr: bool = False
@@ -81,6 +84,7 @@ class TokenUsage(BaseModel):
 
 class CanonicalRequest(BaseModel):
     """Vendor-neutral LLM completion request entering the 6-stage gateway pipeline."""
+
     tenant_id: str = "default"
     workflow_id: str | None = None
     thread_id: str | None = None
@@ -121,6 +125,9 @@ class CanonicalRequest(BaseModel):
         return max(1, int(total_chars / 3.5))
 
     def prompt_fingerprint(self) -> str:
+        schema_id = None
+        if self.response_schema is not None:
+            schema_id = f"{self.response_schema.__module__}.{self.response_schema.__qualname__}"
         payload = {
             "tier": self.capability_tier,
             "messages": [m.model_dump() for m in self.messages],
@@ -128,6 +135,10 @@ class CanonicalRequest(BaseModel):
             "max_tokens": self.max_tokens,
             "temperature": self.temperature,
             "tools": self.tools,
+            "required_capabilities": sorted(self.required_capabilities),
+            "response_schema": schema_id,
+            "compliance": self.compliance.model_dump(),
+            "max_cost_usd": self.max_cost_usd,
         }
         canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:24]
@@ -135,6 +146,7 @@ class CanonicalRequest(BaseModel):
 
 class CanonicalResponse(BaseModel):
     """Vendor-neutral LLM completion response returned by the gateway."""
+
     text: str
     provider: str
     model: str

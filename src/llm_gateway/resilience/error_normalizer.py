@@ -1,4 +1,5 @@
 """Unified Provider Error Normalizer across HTTP, gRPC, and Mid-Stream SSE/Bedrock Events (Day 28)."""
+
 from __future__ import annotations
 
 import asyncio
@@ -42,7 +43,8 @@ class ProviderErrorNormalizer:
         # 1. Rate Limit / Quota (HTTP 429, Bedrock ThrottlingException, Gemini RESOURCE_EXHAUSTED)
         if (
             http_status == 429
-            or vendor_code in {
+            or vendor_code
+            in {
                 "ThrottlingException",
                 "ServiceQuotaExceededException",
                 "RESOURCE_EXHAUSTED",
@@ -63,19 +65,16 @@ class ProviderErrorNormalizer:
             )
 
         # 2. Transient Provider Outages (500/502/503/504/529, Bedrock ModelStreamErrorException)
-        if (
-            (http_status is not None and http_status in {500, 502, 503, 504, 529})
-            or vendor_code in {
-                "ServiceUnavailableException",
-                "InternalServerException",
-                "ModelTimeoutException",
-                "ModelStreamErrorException",
-                "UNAVAILABLE",
-                "DEADLINE_EXCEEDED",
-                "overloaded_error",
-                "server_error",
-            }
-        ):
+        if (http_status is not None and http_status in {500, 502, 503, 504, 529}) or vendor_code in {
+            "ServiceUnavailableException",
+            "InternalServerException",
+            "ModelTimeoutException",
+            "ModelStreamErrorException",
+            "UNAVAILABLE",
+            "DEADLINE_EXCEEDED",
+            "overloaded_error",
+            "server_error",
+        }:
             return NormalizedLLMError(
                 provider=provider,
                 model=model,
@@ -119,7 +118,7 @@ class ProviderErrorNormalizer:
                 message=msg,
             )
 
-        # 5. Auth errors (401/403) -> treat as provider-scoped transient so independent backup creds serve traffic
+        # 5. Auth errors (401/403) -> provider-scoped failover so backup creds serve traffic
         if http_status in {401, 403}:
             return NormalizedLLMError(
                 provider=provider,

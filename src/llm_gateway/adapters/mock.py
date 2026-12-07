@@ -1,12 +1,23 @@
 """Deterministic Fault-Injecting Mock Adapter for Local Dev, Unit Tests & CI Chaos Suites."""
+
 from __future__ import annotations
 
 import asyncio
 import time
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 from llm_gateway.domain.ast import CanonicalMessage, CanonicalResponse, TokenUsage
 from llm_gateway.resilience.error_normalizer import ProviderErrorNormalizer
+
+
+class _MockFaultError(Exception):
+    """Typed fault exception carrying HTTP status metadata for mock simulation."""
+
+    def __init__(self, message: str, *, status_code: int, retry_after_sec: float | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.retry_after_sec = retry_after_sec
 
 
 class MockProviderAdapter:
@@ -19,7 +30,9 @@ class MockProviderAdapter:
         *,
         response_text: str = "Mock response",
         latency_ms: float = 15.0,
-        fault_mode: str = "none",  # "none" | "503" | "429" | "blackhole" | "400_app" | "context_overflow" | "corrupt_json" | "repetition" | "empty"
+        # Supported fault modes: "none", "503", "429", "blackhole", "400_app",
+        # "context_overflow", "corrupt_json", "repetition", "empty".
+        fault_mode: str = "none",
         scripted_fn: Callable[[list[CanonicalMessage], str], str] | None = None,
     ) -> None:
         self.provider_name = provider_name
@@ -57,24 +70,21 @@ class MockProviderAdapter:
             await asyncio.sleep(self.latency_ms / 1000.0)
 
         if self.fault_mode == "503":
-            exc = RuntimeError("Service Unavailable")
-            setattr(exc, "status_code", 503)
+            exc = _MockFaultError("Service Unavailable", status_code=503)
             raise ProviderErrorNormalizer.normalize(self.provider_name, model, exc)
 
         if self.fault_mode == "429":
-            exc = RuntimeError("ThrottlingException: rate limit exceeded")
-            setattr(exc, "status_code", 429)
-            setattr(exc, "retry_after_sec", 15.0)
+            exc = _MockFaultError(
+                "ThrottlingException: rate limit exceeded", status_code=429, retry_after_sec=15.0
+            )
             raise ProviderErrorNormalizer.normalize(self.provider_name, model, exc)
 
         if self.fault_mode == "400_app":
-            exc = ValueError("Invalid parameter: max_tokens must be positive")
-            setattr(exc, "status_code", 400)
+            exc = _MockFaultError("Invalid parameter: max_tokens must be positive", status_code=400)
             raise ProviderErrorNormalizer.normalize(self.provider_name, model, exc)
 
         if self.fault_mode == "context_overflow":
-            exc = RuntimeError("context_length_exceeded: maximum context length reached")
-            setattr(exc, "status_code", 400)
+            exc = _MockFaultError("context_length_exceeded: maximum context length reached", status_code=400)
             raise ProviderErrorNormalizer.normalize(self.provider_name, model, exc)
 
         if self.fault_mode == "corrupt_json":

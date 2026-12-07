@@ -1,4 +1,5 @@
 """Full Jitter Exponential Backoff & 10% Sliding-Window Retry Token Budget (Day 29)."""
+
 from __future__ import annotations
 
 import random
@@ -8,16 +9,14 @@ from collections import deque
 
 def full_jitter_delay(attempt: int, base_sec: float = 0.25, max_sec: float = 4.0) -> float:
     """AWS Builders' Library Full Jitter: U(0, min(T_max, T_base * 2^attempt))."""
-    cap = min(max_sec, base_sec * (2 ** attempt))
+    cap = min(max_sec, base_sec * (2**attempt))
     return random.uniform(0.0, cap)
 
 
 class RetryBudget:
     """Sliding-window retry budget capping retries at <=10% of total traffic (Google SRE pattern)."""
 
-    def __init__(
-        self, ratio: float = 0.10, window_sec: float = 60.0, min_retries_per_min: int = 10
-    ) -> None:
+    def __init__(self, ratio: float = 0.10, window_sec: float = 60.0, min_retries_per_min: int = 10) -> None:
         self._ratio = ratio
         self._window_sec = window_sec
         self._min_retries = min_retries_per_min

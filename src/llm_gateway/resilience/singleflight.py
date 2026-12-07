@@ -1,9 +1,11 @@
 """Singleflight Request Coalescing keyed strictly by (tenant_id, acl_group_hash, prompt_hash) (Day 33)."""
+
 from __future__ import annotations
 
 import asyncio
 import uuid
-from typing import Awaitable, Callable, TypeVar
+from collections.abc import Awaitable, Callable
+from typing import Any, TypeVar
 
 from llm_gateway.ports.store import StateStorePort
 from llm_gateway.store.redis_keys import RedisKeys, RedisTTLs
@@ -16,7 +18,7 @@ class SingleflightCoalescer:
 
     def __init__(self, store: StateStorePort) -> None:
         self._store = store
-        self._inflight: dict[str, asyncio.Future] = {}
+        self._inflight: dict[str, asyncio.Future[Any]] = {}
 
     async def execute(
         self,
@@ -34,7 +36,7 @@ class SingleflightCoalescer:
             return result, True
 
         loop = asyncio.get_running_loop()
-        fut: asyncio.Future = loop.create_future()
+        fut: asyncio.Future[T] = loop.create_future()
         # Prevent 'Future exception was never retrieved' when there are no waiters
         fut.add_done_callback(lambda f: f.exception() if not f.cancelled() else None)
         self._inflight[lock_key] = fut

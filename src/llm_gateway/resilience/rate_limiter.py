@@ -1,4 +1,5 @@
 """Hierarchical Token-Bucket Rate Limiter (Tenant TPM + Predictive Provider Quota) (Day 10 & 37)."""
+
 from __future__ import annotations
 
 from llm_gateway.config.schema import RateLimitConfig, RouteConfig
@@ -28,9 +29,7 @@ class RateLimiterStore:
         )
         return allowed, retry_ms
 
-    async def reconcile_tenant_tpm(
-        self, tenant_id: str, estimated_tokens: int, actual_tokens: int
-    ) -> None:
+    async def reconcile_tenant_tpm(self, tenant_id: str, estimated_tokens: int, actual_tokens: int) -> None:
         delta = estimated_tokens - actual_tokens
         if delta > 0:
             await self._store.token_bucket_refund(

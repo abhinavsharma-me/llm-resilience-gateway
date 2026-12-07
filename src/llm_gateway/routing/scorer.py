@@ -1,5 +1,8 @@
 """Stage 2 Multi-Objective Utility Scorer + EWMA TTFT Tracker (Day 31 & 37)."""
+
 from __future__ import annotations
+
+from collections import OrderedDict
 
 from llm_gateway.config.schema import RouteConfig, UtilityWeights
 from llm_gateway.ports.store import StateStorePort
@@ -16,11 +19,13 @@ class MultiObjectiveScorer:
         store: StateStorePort,
         ewma_alpha: float = 0.2,
         sticky_session_bonus: float = 0.08,
+        max_session_entries: int = 10_000,
     ) -> None:
         self._store = store
         self._alpha = ewma_alpha
         self._sticky_bonus = sticky_session_bonus
-        self._session_affinity: dict[str, tuple[str, str]] = {}
+        self._max_session_entries = max(1, max_session_entries)
+        self._session_affinity: OrderedDict[str, tuple[str, str]] = OrderedDict()
 
     async def get_ewma_ttft(self, provider: str, model: str) -> float:
         raw = await self._store.get(RedisKeys.ewma_ttft(provider, model))
@@ -40,8 +45,13 @@ class MultiObjectiveScorer:
         return updated
 
     def pin_session(self, thread_id: str | None, route: RouteConfig) -> None:
-        if thread_id:
-            self._session_affinity[thread_id] = route.route_id()
+        if not thread_id:
+            return
+        if thread_id in self._session_affinity:
+            self._session_affinity.move_to_end(thread_id)
+        self._session_affinity[thread_id] = route.route_id()
+        while len(self._session_affinity) > self._max_session_entries:
+            self._session_affinity.popitem(last=False)
 
     async def rank_routes(
         self,
@@ -60,15 +70,15 @@ class MultiObjectiveScorer:
         max_cost = max(costs) or 1e-6
         max_lat = max(latencies) or 1.0
         pinned = self._session_affinity.get(thread_id) if thread_id else None
+        if pinned is not None and thread_id is not None:
+            self._session_affinity.move_to_end(thread_id)
 
         scored: list[tuple[float, RouteConfig]] = []
-        for route, cost, lat in zip(routes, costs, latencies):
+        for route, cost, lat in zip(routes, costs, latencies, strict=True):
             c_norm = cost / max_cost
             l_norm = lat / max_lat
             utility = (
-                weights.w_quality * route.quality_score
-                - weights.w_cost * c_norm
-                - weights.w_latency * l_norm
+                weights.w_quality * route.quality_score - weights.w_cost * c_norm - weights.w_latency * l_norm
             )
             # Session-sticky affinity preserves Provider Prefix Caching (Day 20 & Day 31)
             if pinned and route.route_id() == pinned:

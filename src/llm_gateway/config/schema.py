@@ -1,10 +1,11 @@
 """Declarative YAML / Pydantic v2 Configuration Schema (Day 37 LLD §3.3)."""
+
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class TimeoutConfig(BaseModel):
@@ -13,11 +14,27 @@ class TimeoutConfig(BaseModel):
     inter_chunk_ms: int = Field(default=5000, gt=0)
     total_ms: int = Field(default=30000, gt=0)
 
+    @model_validator(mode="after")
+    def validate_timeout_hierarchy(self) -> TimeoutConfig:
+        if self.connect_ms > self.total_ms:
+            raise ValueError("connect_ms must be <= total_ms")
+        if self.ttft_ms > self.total_ms:
+            raise ValueError("ttft_ms must be <= total_ms")
+        if self.inter_chunk_ms > self.total_ms:
+            raise ValueError("inter_chunk_ms must be <= total_ms")
+        return self
+
 
 class UtilityWeights(BaseModel):
-    w_quality: float = 0.45
-    w_cost: float = 0.25
-    w_latency: float = 0.30
+    w_quality: float = Field(default=0.45, ge=0.0)
+    w_cost: float = Field(default=0.25, ge=0.0)
+    w_latency: float = Field(default=0.30, ge=0.0)
+
+    @model_validator(mode="after")
+    def validate_non_zero_sum(self) -> UtilityWeights:
+        if (self.w_quality + self.w_cost + self.w_latency) <= 0.0:
+            raise ValueError("UtilityWeights must sum to > 0")
+        return self
 
 
 class RouteConfig(BaseModel):
@@ -53,6 +70,16 @@ class TierConfig(BaseModel):
     context_overflow_target: str | None = None  # e.g., "tier3_long_context"
     routes: list[RouteConfig] = Field(default_factory=list)
 
+    @model_validator(mode="after")
+    def validate_unique_routes(self) -> TierConfig:
+        seen: set[tuple[str, str]] = set()
+        for route in self.routes:
+            rid = route.route_id()
+            if rid in seen:
+                raise ValueError(f"Duplicate route '{rid[0]}:{rid[1]}' in tier")
+            seen.add(rid)
+        return self
+
 
 class CircuitBreakerConfig(BaseModel):
     window_sec: float = 30.0
@@ -80,8 +107,28 @@ class GatewayConfig(BaseModel):
     rate_limit: RateLimitConfig = Field(default_factory=RateLimitConfig)
     tiers: dict[str, TierConfig] = Field(default_factory=dict)
 
+    @model_validator(mode="after")
+    def validate_overflow_dag(self) -> GatewayConfig:
+        for tier_name, tier_cfg in self.tiers.items():
+            target = tier_cfg.context_overflow_target
+            if target is None:
+                continue
+            if target not in self.tiers:
+                raise ValueError(
+                    f"Tier '{tier_name}' context_overflow_target '{target}' does not exist in tiers"
+                )
+            # Detect cycles in context_overflow_target chain
+            visited = {tier_name}
+            cur: str | None = target
+            while cur is not None:
+                if cur in visited:
+                    raise ValueError(f"Cyclic context_overflow_target chain detected involving '{cur}'")
+                visited.add(cur)
+                cur = self.tiers[cur].context_overflow_target
+        return self
+
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "GatewayConfig":
+    def from_dict(cls, data: dict[str, Any]) -> GatewayConfig:
         # Propagate tier name onto child RouteConfig objects
         tiers = data.get("tiers", {})
         for tier_name, tier_val in tiers.items():
@@ -92,7 +139,7 @@ class GatewayConfig(BaseModel):
 
 def load_config_from_yaml(path: str | Path) -> GatewayConfig:
     try:
-        import yaml  # type: ignore
+        import yaml
     except ImportError as exc:
         raise ImportError(
             "PyYAML is required to load YAML configs. Install with: pip install llm-resilience-gateway[yaml]"

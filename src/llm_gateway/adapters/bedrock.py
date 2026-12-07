@@ -1,4 +1,5 @@
 """AWS Bedrock Converse Driven Adapter (normalizes HTTP & mid-stream ThrottlingException)."""
+
 from __future__ import annotations
 
 import asyncio
@@ -21,8 +22,8 @@ class BedrockAdapter:
         if self._client is not None:
             return self._client
         try:
-            import boto3  # type: ignore
-            from botocore.config import Config  # type: ignore
+            import boto3
+            from botocore.config import Config
         except ImportError as exc:
             raise ImportError(
                 "Bedrock adapter requires 'boto3'. Install with: pip install llm-resilience-gateway[bedrock]"
@@ -51,7 +52,10 @@ class BedrockAdapter:
         client = self._get_client(connect_timeout_sec, inter_chunk_timeout_sec)
         system_blocks = [{"text": m.plain_text()} for m in messages if m.role == "system"]
         converse_msgs = [
-            {"role": "user" if m.role in {"user", "tool"} else "assistant", "content": [{"text": m.plain_text()}]}
+            {
+                "role": "user" if m.role in {"user", "tool"} else "assistant",
+                "content": [{"text": m.plain_text()}],
+            }
             for m in messages
             if m.role != "system"
         ]

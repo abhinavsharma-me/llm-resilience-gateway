@@ -1,9 +1,10 @@
 """Per-Provider Semaphore Bulkheads (Day 30)."""
+
 from __future__ import annotations
 
 import asyncio
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import AsyncIterator
 
 
 class BulkheadFullError(Exception):

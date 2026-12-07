@@ -3,6 +3,7 @@
 Every Redis key in the gateway MUST use a gw:* prefix and an explicit bounded TTL
 so Redis memory never leaks and never evicts critical circuit-breaker state.
 """
+
 from __future__ import annotations
 
 

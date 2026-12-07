@@ -1,4 +1,5 @@
 """OpenAI Direct Driven Adapter (supports OpenAI SDK or any OpenAI-compatible AsyncClient)."""
+
 from __future__ import annotations
 
 import asyncio
@@ -30,11 +31,12 @@ class OpenAIAdapter:
         if self._client is not None:
             return self._client
         try:
-            import httpx  # type: ignore
-            from openai import AsyncOpenAI  # type: ignore
+            import httpx
+            from openai import AsyncOpenAI
         except ImportError as exc:
             raise ImportError(
-                "OpenAI adapter requires 'openai' and 'httpx'. Install with: pip install llm-resilience-gateway[openai]"
+                "OpenAI adapter requires 'openai' and 'httpx'. "
+                "Install with: pip install llm-resilience-gateway[openai]"
             ) from exc
         timeout = httpx.Timeout(connect=connect_timeout_sec, read=read_timeout_sec, write=10.0, pool=5.0)
         return AsyncOpenAI(api_key=self._api_key, base_url=self._base_url, timeout=timeout, max_retries=0)
@@ -113,7 +115,11 @@ class OpenAIAdapter:
         choice = raw.choices[0]
         tool_intents: list[ToolUseBlock] = []
         for tc in getattr(choice.message, "tool_calls", None) or []:
-            args = json.loads(tc.function.arguments) if isinstance(tc.function.arguments, str) else tc.function.arguments
+            args = (
+                json.loads(tc.function.arguments)
+                if isinstance(tc.function.arguments, str)
+                else tc.function.arguments
+            )
             tool_intents.append(ToolUseBlock(call_id=tc.id, name=tc.function.name, arguments=args))
 
         usage = getattr(raw, "usage", None)

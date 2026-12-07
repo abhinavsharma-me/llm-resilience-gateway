@@ -1,4 +1,5 @@
 """Anthropic Direct Driven Adapter (handles top-level system & strict alternating turns)."""
+
 from __future__ import annotations
 
 import asyncio
@@ -30,11 +31,12 @@ class AnthropicAdapter:
         if self._client is not None:
             return self._client
         try:
-            import httpx  # type: ignore
-            from anthropic import AsyncAnthropic  # type: ignore
+            import httpx
+            from anthropic import AsyncAnthropic
         except ImportError as exc:
             raise ImportError(
-                "Anthropic adapter requires 'anthropic' and 'httpx'. Install with: pip install llm-resilience-gateway[anthropic]"
+                "Anthropic adapter requires 'anthropic' and 'httpx'. "
+                "Install with: pip install llm-resilience-gateway[anthropic]"
             ) from exc
         timeout = httpx.Timeout(connect=connect_timeout_sec, read=read_timeout_sec, write=10.0, pool=5.0)
         return AsyncAnthropic(api_key=self._api_key, timeout=timeout, max_retries=0)
@@ -61,7 +63,12 @@ class AnthropicAdapter:
                     )
                 elif isinstance(block, ToolUseBlock):
                     content_blocks.append(
-                        {"type": "tool_use", "id": block.call_id, "name": block.name, "input": block.arguments}
+                        {
+                            "type": "tool_use",
+                            "id": block.call_id,
+                            "name": block.name,
+                            "input": block.arguments,
+                        }
                     )
                 elif isinstance(block, ToolResultBlock):
                     content_blocks.append(
@@ -129,7 +136,11 @@ class AnthropicAdapter:
             elif btype == "thinking":
                 thinking.append(ThinkingBlock(text=blk.thinking, signature=getattr(blk, "signature", None)))
             elif btype == "tool_use":
-                if compiled_schema and "tool" in compiled_schema and blk.name == compiled_schema["tool"]["name"]:
+                if (
+                    compiled_schema
+                    and "tool" in compiled_schema
+                    and blk.name == compiled_schema["tool"]["name"]
+                ):
                     texts.append(json.dumps(blk.input))
                 else:
                     tool_intents.append(ToolUseBlock(call_id=blk.id, name=blk.name, arguments=blk.input))

@@ -195,3 +195,65 @@ Every gateway attempt emits an OpenTelemetry span (`llm.complete`) populated wit
 | `HTTP 200` empty / repetition loop | `SILENT_DEGRADATION` | **Yes (+1 fail)** | Reject garbage output -> fail over to next DAG route |
 | `400` negative `max_tokens` / app bug | `NON_RETRYABLE_APP` | **No** | Abort immediately; alert developer |
 | All 5 Circuits `OPEN` | `ALL_PROVIDERS_DOWN` | **All OPEN** | SEV-1 alert; Level 1 / 2 / 3 Graceful Degradation |
+
+---
+
+## Architecture Diagrams (Enforced by CI)
+
+These diagrams are **validated in CI** by `scripts/validate_architecture.py`, which checks Mermaid syntax, Hexagonal import boundaries, and symbol anti-drift against `src/llm_gateway/`.
+
+### 1. Hexagonal Architecture (Ports & Adapters)
+
+```mermaid
+flowchart LR
+    App["Python App or HTTP Client"] --> GW["LLMResilienceGateway"]
+    Server["FastAPI Proxy Server"] --> GW
+
+    subgraph Core["Hexagonal Core (Zero Vendor SDK Imports)"]
+        GW --> AST["CanonicalRequest / CanonicalResponse"]
+        GW --> PortLLM["LLMProviderAdapter (Port)"]
+        GW --> PortStore["StateStorePort (Port)"]
+    end
+
+    subgraph Adapters["Driven Provider Adapters"]
+        OpenAI["OpenAIAdapter"] -.-> PortLLM
+        Anthropic["AnthropicAdapter"] -.-> PortLLM
+        Bedrock["BedrockAdapter"] -.-> PortLLM
+        Gemini["GeminiAdapter"] -.-> PortLLM
+        OpenRouter["OpenRouterAdapter"] -.-> PortLLM
+        Mock["MockProviderAdapter"] -.-> PortLLM
+    end
+
+    subgraph Stores["State Store Backends"]
+        Mem["InMemoryStateStore"] -.-> PortStore
+        Redis["ResilientRedisStateStore"] -.-> PortStore
+        Redis -->|fail-open| Mem
+    end
+```
+
+### 2. 6-Stage Request Lifecycle Pipeline
+
+```mermaid
+flowchart TD
+    Req["CanonicalRequest"] --> S1["Stage 1: RateLimiterStore & SingleflightCoalescer"]
+    S1 --> S2["Stage 2: CompliancePolicyFilter & CircuitBreakerStore"]
+    S2 --> S3["Stage 3: MultiObjectiveScorer & PromptAdapterRegistry & SchemaCompiler"]
+    S3 --> S4["Stage 4: BulkheadPool & Layered Timeouts & HedgedExecutor"]
+    S4 --> S5["Stage 5: ProviderErrorNormalizer & SilentDegradationGuard & 1x Repair"]
+    S5 --> S6["Stage 6: GatewayTelemetry & Token Reconciliation & EWMA Update"]
+    S5 -->|all providers down| Deg["GracefulDegradationHandler"]
+    S6 --> Resp["CanonicalResponse"]
+```
+
+### 3. Circuit Breaker State Machine
+
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: "fail_rate > 20% or slow_rate > 50%"
+    OPEN --> HALF_OPEN: "open_cooldown_sec elapsed"
+    HALF_OPEN --> OPEN: "probe fails or slow"
+    HALF_OPEN --> RAMPING: "half_open_probes_required OK"
+    RAMPING --> OPEN: "any failure"
+    RAMPING --> CLOSED: "10% -> 25% -> 50% -> 100% OK"
+```

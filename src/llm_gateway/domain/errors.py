@@ -1,4 +1,5 @@
 """Canonical 5-Class Provider Error Taxonomy (Day 28 & Day 37)."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

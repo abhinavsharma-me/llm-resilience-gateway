@@ -1,4 +1,5 @@
 """Deterministic Fault-Injection Chaos Proxy for CI & Staging Failover Testing (Day 35)."""
+
 from __future__ import annotations
 
 import asyncio
@@ -7,7 +8,7 @@ from typing import Any
 
 def create_chaos_proxy_app() -> Any:
     try:
-        from fastapi import FastAPI, Response  # type: ignore
+        from fastapi import FastAPI, Response
     except ImportError as exc:
         raise ImportError(
             "Chaos proxy requires FastAPI. Install with: pip install llm-resilience-gateway[server]"
@@ -34,7 +35,9 @@ def create_chaos_proxy_app() -> Any:
             return {"choices": [{"message": {"content": '{"risk_level":"HIGH", broken_json'}}]}
         return {
             "model": f"{provider}-mock",
-            "choices": [{"message": {"content": '{"reasoning":"ok","risk_level":"LOW"}'}, "finish_reason": "stop"}],
+            "choices": [
+                {"message": {"content": '{"reasoning":"ok","risk_level":"LOW"}'}, "finish_reason": "stop"}
+            ],
             "usage": {"prompt_tokens": 50, "completion_tokens": 20},
         }
 

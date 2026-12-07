@@ -1,4 +1,5 @@
 """Comprehensive Test Suite verifying every Day 37 LLD & Module 4 Resilience Pillar."""
+
 from __future__ import annotations
 
 import asyncio
@@ -160,7 +161,9 @@ class TestLLMResilienceGateway(unittest.IsolatedAsyncioTestCase):
     async def test_03_circuit_breaker_trips_open_and_short_circuits(self):
         gw = LLMResilienceGateway(make_base_config(cb_min_calls=3))
         openai_mock = MockProviderAdapter("openai", "openai", fault_mode="503", latency_ms=1.0)
-        bedrock_mock = MockProviderAdapter("bedrock", "anthropic", response_text="Bedrock healthy", latency_ms=25.0)
+        bedrock_mock = MockProviderAdapter(
+            "bedrock", "anthropic", response_text="Bedrock healthy", latency_ms=25.0
+        )
         gw.register_adapter(openai_mock)
         gw.register_adapter(bedrock_mock)
 
@@ -184,7 +187,9 @@ class TestLLMResilienceGateway(unittest.IsolatedAsyncioTestCase):
     async def test_04_hard_compliance_filter_overrides_cost_and_latency(self):
         gw = LLMResilienceGateway(make_base_config())
         openai_mock = MockProviderAdapter("openai", "openai", response_text="US only", latency_ms=1.0)
-        bedrock_mock = MockProviderAdapter("bedrock", "anthropic", response_text="EU BAA compliant", latency_ms=5.0)
+        bedrock_mock = MockProviderAdapter(
+            "bedrock", "anthropic", response_text="EU BAA compliant", latency_ms=5.0
+        )
         gw.register_adapter(openai_mock)
         gw.register_adapter(bedrock_mock)
 
@@ -201,7 +206,9 @@ class TestLLMResilienceGateway(unittest.IsolatedAsyncioTestCase):
     async def test_05_silent_degradation_guard_catches_http_200_repetition(self):
         gw = LLMResilienceGateway(make_base_config())
         gw.register_adapter(MockProviderAdapter("openai", "openai", fault_mode="repetition"))
-        gw.register_adapter(MockProviderAdapter("bedrock", "anthropic", response_text="Clean verified output"))
+        gw.register_adapter(
+            MockProviderAdapter("bedrock", "anthropic", response_text="Clean verified output")
+        )
 
         resp = await gw.complete(
             CanonicalRequest(
@@ -266,8 +273,12 @@ class TestLLMResilienceGateway(unittest.IsolatedAsyncioTestCase):
 
     async def test_09_hedged_request_cancels_slow_primary(self):
         gw = LLMResilienceGateway(make_base_config())
-        gw.register_adapter(MockProviderAdapter("openai", "openai", response_text="Slow primary", latency_ms=400.0))
-        gw.register_adapter(MockProviderAdapter("bedrock", "anthropic", response_text="Fast hedge", latency_ms=10.0))
+        gw.register_adapter(
+            MockProviderAdapter("openai", "openai", response_text="Slow primary", latency_ms=400.0)
+        )
+        gw.register_adapter(
+            MockProviderAdapter("bedrock", "anthropic", response_text="Fast hedge", latency_ms=10.0)
+        )
 
         resp = await gw.complete(
             CanonicalRequest(

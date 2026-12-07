@@ -1,4 +1,5 @@
 """Canonical Pydantic v2 Schema Transpiler for OpenAI, Anthropic, and Gemini (Day 19 & 37)."""
+
 from __future__ import annotations
 
 import copy

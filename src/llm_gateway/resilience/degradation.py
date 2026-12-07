@@ -1,7 +1,9 @@
 """4-Level Graceful Degradation & Gradual Recovery Ramp-Up Controller (Day 34)."""
+
 from __future__ import annotations
 
-from typing import Awaitable, Callable
+from collections.abc import Awaitable, Callable
+from typing import ClassVar
 
 from llm_gateway.domain.ast import CanonicalRequest, CanonicalResponse
 from llm_gateway.domain.errors import ErrorClass, NormalizedLLMError
@@ -10,7 +12,7 @@ from llm_gateway.domain.errors import ErrorClass, NormalizedLLMError
 class GradualRampController:
     """Ramps traffic 10% -> 25% -> 50% -> 100% after provider recovery to avoid thundering herds."""
 
-    STAGES = [0.10, 0.25, 0.50, 1.00]
+    STAGES: ClassVar[tuple[float, ...]] = (0.10, 0.25, 0.50, 1.00)
 
     def __init__(self, successes_per_stage: int = 20) -> None:
         self._stage_idx = 0
@@ -27,10 +29,7 @@ class GradualRampController:
             self._consecutive_ok = 0
             return
         self._consecutive_ok += 1
-        if (
-            self._consecutive_ok >= self._successes_per_stage
-            and self._stage_idx < len(self.STAGES) - 1
-        ):
+        if self._consecutive_ok >= self._successes_per_stage and self._stage_idx < len(self.STAGES) - 1:
             self._stage_idx += 1
             self._consecutive_ok = 0
 

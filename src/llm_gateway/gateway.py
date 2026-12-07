@@ -8,9 +8,11 @@ Pipeline Stages:
   5. Error Normalizer + Silent Degradation Guard + 1x Local Schema Repair + Context-Overflow Recovery
   6. Emit OpenTelemetry GenAI Span + Reconcile Actual Tokens + Update EWMA & CB
 """
+
 from __future__ import annotations
 
 import asyncio
+import functools
 import time
 from typing import Any
 
@@ -27,7 +29,7 @@ from llm_gateway.resilience.bulkhead import BulkheadFullError, BulkheadPool
 from llm_gateway.resilience.circuit_breaker import CircuitBreakerStore
 from llm_gateway.resilience.degradation import GracefulDegradationHandler
 from llm_gateway.resilience.error_normalizer import ProviderErrorNormalizer
-from llm_gateway.resilience.rate_limiter import RateLimitExceededError, RateLimiterStore
+from llm_gateway.resilience.rate_limiter import RateLimiterStore, RateLimitExceededError
 from llm_gateway.resilience.retry import RetryBudget, full_jitter_delay
 from llm_gateway.resilience.singleflight import SingleflightCoalescer
 from llm_gateway.routing.compliance import CompliancePolicyFilter
@@ -95,9 +97,7 @@ class LLMResilienceGateway:
         estimated_total = estimated_in + min(req.max_tokens, 1000)
 
         # STAGE 1A: Tenant TPM Rate Limit Check (Atomic Token Bucket)
-        allowed, retry_after_ms = await self.rate_limiter.check_tenant_tpm(
-            req.tenant_id, estimated_total
-        )
+        allowed, retry_after_ms = await self.rate_limiter.check_tenant_tpm(req.tenant_id, estimated_total)
         if not allowed:
             raise RateLimitExceededError(scope=f"tenant:{req.tenant_id}", retry_after_ms=retry_after_ms)
 
@@ -131,7 +131,8 @@ class LLMResilienceGateway:
             max_tier_ctx = max((r.context_limit for r in candidate_pool), default=0)
             if estimated_in + req.max_tokens > max_tier_ctx:
                 active_tier = tier_cfg.context_overflow_target
-                candidate_pool = list(self.config.tiers[active_tier].routes)
+                tier_cfg = self.config.tiers[active_tier]
+                candidate_pool = list(tier_cfg.routes)
 
         attempt = 0
         last_error: NormalizedLLMError | None = None
@@ -187,11 +188,23 @@ class LLMResilienceGateway:
                 if can_hedge:
                     secondary_route = ranked[1]
                     resp, hedged_won = await HedgedExecutor.run(
-                        primary_fn=lambda: self._invoke_route(
-                            req, tier_cfg, primary_route, attempt, fallback_triggered, deadline_at
+                        primary_fn=functools.partial(
+                            self._invoke_route,
+                            req,
+                            tier_cfg,
+                            primary_route,
+                            attempt,
+                            fallback_triggered,
+                            deadline_at,
                         ),
-                        secondary_fn=lambda: self._invoke_route(
-                            req, tier_cfg, secondary_route, attempt + 1, True, deadline_at
+                        secondary_fn=functools.partial(
+                            self._invoke_route,
+                            req,
+                            tier_cfg,
+                            secondary_route,
+                            attempt + 1,
+                            True,
+                            deadline_at,
                         ),
                         p95_hedge_delay_sec=tier_cfg.p95_hedge_delay_ms / 1000.0,
                     )
@@ -228,7 +241,8 @@ class LLMResilienceGateway:
                     and tier_cfg.context_overflow_target in self.config.tiers
                 ):
                     active_tier = tier_cfg.context_overflow_target
-                    candidate_pool = list(self.config.tiers[active_tier].routes)
+                    tier_cfg = self.config.tiers[active_tier]
+                    candidate_pool = list(tier_cfg.routes)
                     continue
 
                 # Respect 10% Retry Budget before spending a fallback/retry hop
@@ -283,43 +297,20 @@ class LLMResilienceGateway:
             inter_chunk_sec = min(tier_cfg.timeouts.inter_chunk_ms / 1000.0, remaining)
 
             # STAGE 4: Per-Provider Bulkhead + Layered Timeouts
-            try:
-                async with self.bulkheads.acquire(route.provider):
-                    resp = await asyncio.wait_for(
-                        adapter.complete(
-                            model=route.model,
-                            messages=messages,
-                            max_tokens=req.max_tokens,
-                            temperature=req.temperature,
-                            compiled_schema=compiled_schema,
-                            tools=req.tools or None,
-                            connect_timeout_sec=connect_sec,
-                            ttft_timeout_sec=ttft_sec,
-                            inter_chunk_timeout_sec=inter_chunk_sec,
-                        ),
-                        timeout=remaining,
-                    )
-            except BulkheadFullError as exc:
-                norm = NormalizedLLMError(
-                    provider=route.provider,
-                    model=route.model,
-                    error_class=ErrorClass.TRANSIENT_PROVIDER,
-                    http_status=503,
-                    vendor_code="BULKHEAD_FULL",
-                    message=str(exc),
-                )
-                await self.circuit_breakers.record_outcome(route.provider, route.model, is_failure=True)
-                span.set_attribute("gateway.error_class", norm.error_class.value)
-                raise norm from exc
-            except Exception as exc:
-                norm = ProviderErrorNormalizer.normalize(route.provider, route.model, exc)
-                if norm.impacts_circuit_breaker:
-                    is_slow = isinstance(exc, (asyncio.TimeoutError, TimeoutError))
-                    await self.circuit_breakers.record_outcome(
-                        route.provider, route.model, is_failure=not is_slow, is_slow=is_slow
-                    )
-                span.set_attribute("gateway.error_class", norm.error_class.value)
-                raise norm from exc
+            resp = await self._call_adapter_with_resilience(
+                adapter=adapter,
+                route=route,
+                messages=messages,
+                max_tokens=req.max_tokens,
+                temperature=req.temperature,
+                compiled_schema=compiled_schema,
+                tools=req.tools or None,
+                connect_sec=connect_sec,
+                ttft_sec=ttft_sec,
+                inter_chunk_sec=inter_chunk_sec,
+                deadline_at=deadline_at,
+                span=span,
+            )
 
             # STAGE 5A: Silent Degradation Guard (<1ms HTTP 200 OK sanity check)
             degradation_reason = SilentDegradationGuard.check(
@@ -343,25 +334,28 @@ class LLMResilienceGateway:
             # STAGE 5B: Local Pydantic Schema Validation + 1x Self-Repair Loop
             if req.response_schema is not None:
                 try:
-                    resp.parsed_output = SchemaCompiler.validate_and_parse(
-                        req.response_schema, resp.text
-                    )
+                    resp.parsed_output = SchemaCompiler.validate_and_parse(req.response_schema, resp.text)
                 except Exception as val_exc:
                     repair_msg = CanonicalMessage.text(
                         "user", SchemaCompiler.build_repair_instruction(resp.text, val_exc)
                     )
-                    repaired = await asyncio.wait_for(
-                        adapter.complete(
-                            model=route.model,
-                            messages=messages + [CanonicalMessage.text("assistant", resp.text), repair_msg],
-                            max_tokens=req.max_tokens,
-                            temperature=0.0,
-                            compiled_schema=compiled_schema,
-                            connect_timeout_sec=connect_sec,
-                            ttft_timeout_sec=ttft_sec,
-                            inter_chunk_timeout_sec=inter_chunk_sec,
-                        ),
-                        timeout=max(0.05, deadline_at - time.monotonic()),
+                    repaired = await self._call_adapter_with_resilience(
+                        adapter=adapter,
+                        route=route,
+                        messages=[
+                            *messages,
+                            CanonicalMessage.text("assistant", resp.text),
+                            repair_msg,
+                        ],
+                        max_tokens=req.max_tokens,
+                        temperature=0.0,
+                        compiled_schema=compiled_schema,
+                        tools=None,
+                        connect_sec=connect_sec,
+                        ttft_sec=ttft_sec,
+                        inter_chunk_sec=inter_chunk_sec,
+                        deadline_at=deadline_at,
+                        span=span,
                     )
                     try:
                         repaired.parsed_output = SchemaCompiler.validate_and_parse(
@@ -399,3 +393,59 @@ class LLMResilienceGateway:
             span.set_attribute("gateway.llm.cost_usd", resp.cost_usd)
             span.set_attribute("gateway.llm.ttft_ms", round(resp.ttft_ms, 2))
             return resp
+
+    async def _call_adapter_with_resilience(
+        self,
+        *,
+        adapter: LLMProviderAdapter,
+        route: RouteConfig,
+        messages: list[CanonicalMessage],
+        max_tokens: int,
+        temperature: float,
+        compiled_schema: dict[str, Any] | None,
+        tools: list[dict[str, Any]] | None,
+        connect_sec: float,
+        ttft_sec: float,
+        inter_chunk_sec: float,
+        deadline_at: float,
+        span: Any,
+    ) -> CanonicalResponse:
+        """Invoke a provider adapter guarded by bulkhead, deadline, and error normalization."""
+        remaining = max(0.05, deadline_at - time.monotonic())
+        try:
+            async with self.bulkheads.acquire(route.provider):
+                return await asyncio.wait_for(
+                    adapter.complete(
+                        model=route.model,
+                        messages=messages,
+                        max_tokens=max_tokens,
+                        temperature=temperature,
+                        compiled_schema=compiled_schema,
+                        tools=tools,
+                        connect_timeout_sec=connect_sec,
+                        ttft_timeout_sec=ttft_sec,
+                        inter_chunk_timeout_sec=inter_chunk_sec,
+                    ),
+                    timeout=remaining,
+                )
+        except BulkheadFullError as exc:
+            norm = NormalizedLLMError(
+                provider=route.provider,
+                model=route.model,
+                error_class=ErrorClass.TRANSIENT_PROVIDER,
+                http_status=503,
+                vendor_code="BULKHEAD_FULL",
+                message=str(exc),
+            )
+            await self.circuit_breakers.record_outcome(route.provider, route.model, is_failure=True)
+            span.set_attribute("gateway.error_class", norm.error_class.value)
+            raise norm from exc
+        except Exception as exc:
+            norm = ProviderErrorNormalizer.normalize(route.provider, route.model, exc)
+            if norm.impacts_circuit_breaker:
+                is_slow = isinstance(exc, (asyncio.TimeoutError, TimeoutError))
+                await self.circuit_breakers.record_outcome(
+                    route.provider, route.model, is_failure=not is_slow, is_slow=is_slow
+                )
+            span.set_attribute("gateway.error_class", norm.error_class.value)
+            raise norm from exc

@@ -1,7 +1,9 @@
 """Example: Embedding LLMResilienceGateway directly inside your Python application."""
+
 import asyncio
-from pydantic import BaseModel, Field
 from typing import Literal
+
+from pydantic import BaseModel, Field
 
 from llm_gateway import (
     CanonicalRequest,
@@ -25,8 +27,24 @@ async def main() -> None:
                 "tier1_reasoning": {
                     "max_fallback_hops": 3,
                     "routes": [
-                        {"provider": "openai", "model": "gpt-4o", "family": "openai", "regions": ["us"], "baa": False, "cost_in": 2.5, "cost_out": 10.0},
-                        {"provider": "bedrock", "model": "claude-3-7-sonnet", "family": "anthropic", "regions": ["us", "eu"], "baa": True, "cost_in": 3.0, "cost_out": 15.0},
+                        {
+                            "provider": "openai",
+                            "model": "gpt-4o",
+                            "family": "openai",
+                            "regions": ["us"],
+                            "baa": False,
+                            "cost_in": 2.5,
+                            "cost_out": 10.0,
+                        },
+                        {
+                            "provider": "bedrock",
+                            "model": "claude-3-7-sonnet",
+                            "family": "anthropic",
+                            "regions": ["us", "eu"],
+                            "baa": True,
+                            "cost_in": 3.0,
+                            "cost_out": 15.0,
+                        },
                     ],
                 }
             }

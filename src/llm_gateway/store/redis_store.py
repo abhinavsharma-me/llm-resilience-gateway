@@ -1,4 +1,5 @@
 """Production Distributed Redis StateStore with Atomic Lua Token Bucket & Fail-Open Local Fallback."""
+
 from __future__ import annotations
 
 import logging
@@ -36,7 +37,7 @@ else
     redis.call("EXPIRE", KEYS[1], ttl_sec)
     return {0, math.floor(tokens), retry_ms}
 end
-"""
+"""  # noqa: S105
 
 TOKEN_BUCKET_REFUND_LUA = """
 local capacity = tonumber(ARGV[1])
@@ -49,7 +50,7 @@ if cur then
     redis.call("EXPIRE", KEYS[1], ttl_sec)
 end
 return 1
-"""
+"""  # noqa: S105
 
 
 class ResilientRedisStateStore:
@@ -121,9 +122,7 @@ class ResilientRedisStateStore:
             logger.warning("redis_fallback_active op=token_bucket_consume key=%s err=%s", key, exc)
             return await self._fallback.token_bucket_consume(key, capacity, refill_per_sec, cost, ttl_sec)
 
-    async def token_bucket_refund(
-        self, key: str, capacity: float, refund: float, ttl_sec: int
-    ) -> None:
+    async def token_bucket_refund(self, key: str, capacity: float, refund: float, ttl_sec: int) -> None:
         if refund <= 0:
             return
         try:

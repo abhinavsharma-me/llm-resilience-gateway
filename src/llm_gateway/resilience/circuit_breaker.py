@@ -1,4 +1,5 @@
 """Distributed Sliding-Window Circuit Breaker (CLOSED -> OPEN -> HALF_OPEN -> RAMPING) (Day 30 & 34)."""
+
 from __future__ import annotations
 
 import random
@@ -46,7 +47,24 @@ class CircuitBreakerStore:
             return True
 
         if state == CBState.OPEN:
-            opened_at = self._opened_at.get(key, 0.0)
+            opened_at = self._opened_at.get(key)
+            if opened_at is None:
+                raw_ts = await self._store.get(f"{RedisKeys.cb_state(provider, model)}:opened_at")
+                if raw_ts is not None:
+                    try:
+                        # Stored as wall-clock epoch seconds for cross-process cooldown enforcement
+                        elapsed = time.time() - float(raw_ts)
+                        if elapsed >= self._cfg.open_cooldown_sec:
+                            await self._set_state(provider, model, CBState.HALF_OPEN)
+                            self._half_open_ok[key] = 0
+                            return True
+                        return False
+                    except ValueError:
+                        pass
+                # State is OPEN without a local or distributed timestamp; anchor cooldown locally now
+                self._opened_at[key] = now
+                return False
+
             if now - opened_at >= self._cfg.open_cooldown_sec:
                 await self._set_state(provider, model, CBState.HALF_OPEN)
                 self._half_open_ok[key] = 0
@@ -127,9 +145,12 @@ class CircuitBreakerStore:
 
     async def _trip_open(self, provider: str, model: str) -> None:
         self._opened_at[(provider, model)] = time.monotonic()
+        await self._store.set(
+            f"{RedisKeys.cb_state(provider, model)}:opened_at",
+            f"{time.time():.3f}",
+            ttl_sec=RedisTTLs.CB_STATE,
+        )
         await self._set_state(provider, model, CBState.OPEN)
 
     async def _set_state(self, provider: str, model: str, state: CBState) -> None:
-        await self._store.set(
-            RedisKeys.cb_state(provider, model), state.value, ttl_sec=RedisTTLs.CB_STATE
-        )
+        await self._store.set(RedisKeys.cb_state(provider, model), state.value, ttl_sec=RedisTTLs.CB_STATE)

@@ -1,4 +1,5 @@
 """Google Gemini / Vertex AI Driven Adapter (normalizes gRPC RESOURCE_EXHAUSTED / UNAVAILABLE)."""
+
 from __future__ import annotations
 
 import asyncio
@@ -21,10 +22,11 @@ class GeminiAdapter:
         if self._client is not None:
             return self._client
         try:
-            from google import genai  # type: ignore
+            from google import genai
         except ImportError as exc:
             raise ImportError(
-                "Gemini adapter requires 'google-genai'. Install with: pip install llm-resilience-gateway[gemini]"
+                "Gemini adapter requires 'google-genai'. "
+                "Install with: pip install llm-resilience-gateway[gemini]"
             ) from exc
         return genai.Client(api_key=self._api_key)
 
@@ -57,7 +59,9 @@ class GeminiAdapter:
         t0 = time.perf_counter()
         try:
             raw = await asyncio.wait_for(
-                asyncio.to_thread(client.models.generate_content, model=model, contents=contents, config=config),
+                asyncio.to_thread(
+                    client.models.generate_content, model=model, contents=contents, config=config
+                ),
                 timeout=ttft_timeout_sec + inter_chunk_timeout_sec,
             )
         except Exception as exc:

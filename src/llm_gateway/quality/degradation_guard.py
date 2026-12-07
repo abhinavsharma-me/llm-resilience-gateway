@@ -1,4 +1,5 @@
 """Sub-Millisecond Silent Model Degradation Guard for HTTP 200 OK Garbage (Day 32 & 37)."""
+
 from __future__ import annotations
 
 import re

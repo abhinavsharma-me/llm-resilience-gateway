@@ -1,4 +1,5 @@
 """Stage 1 Hard Compliance, Capability, Circuit-Breaker & FinOps Cost Filter (Day 31 & 33)."""
+
 from __future__ import annotations
 
 from llm_gateway.config.schema import RouteConfig, TierConfig
@@ -31,9 +32,7 @@ class CompliancePolicyFilter:
                 continue
 
             # 2. Hard Tenant Data Residency & Compliance Predicates (Day 31)
-            if policy.allowed_regions and not any(
-                r in policy.allowed_regions for r in route.regions
-            ):
+            if policy.allowed_regions and not any(r in policy.allowed_regions for r in route.regions):
                 continue
             if policy.requires_baa and not route.baa:
                 continue
@@ -49,10 +48,7 @@ class CompliancePolicyFilter:
                 continue
 
             # 4. Tier-Locked FinOps Spillover Guard (Day 33)
-            if (
-                route.tier != expected_tier
-                and (not tier_cfg.allow_up_tier or req.workload_class == "batch")
-            ):
+            if route.tier != expected_tier and (not tier_cfg.allow_up_tier or req.workload_class == "batch"):
                 continue
 
             # 5. Per-Execution Cost Ceiling Guard (Day 33)
