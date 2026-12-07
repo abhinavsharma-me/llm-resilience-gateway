@@ -3,7 +3,7 @@
 An open-source, embeddable **Multi-Provider LLM Resilience Gateway** engineered with Hexagonal Architecture (Ports & Adapters). Use it either **directly embedded inside your Python application** (zero extra network hops) or as a **standalone OpenAI-compatible HTTP gateway** for polyglot stacks.
 
 
-I have built it in my day 37 of my Princpal Ai Architect journey. See the z
+I have built it in my day 37 of my Princpal Ai Architect journey. See my Full notes [here](https://github.com/abhinavsharma-me/ai-architect)
 
 ## Why This Gateway?
 - **Hexagonal & Zero Lock-In:** Canonical Message AST (`CanonicalRequest`, `CanonicalMessage`, `CanonicalResponse`) isolates your business logic from OpenAI, AWS Bedrock, Anthropic, Gemini, and OpenRouter SDK churn.
