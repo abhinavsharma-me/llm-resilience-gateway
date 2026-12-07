@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "llm-resilience-gateway"
+version = "0.1.0"
+description = "Open-source, embeddable Hexagonal Multi-Provider LLM Resilience Gateway with circuit breakers, compliance-first routing, FinOps ceilings, and OpenTelemetry GenAI tracing."
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.10"
+dependencies = [
+    "pydantic>=2.0.0",
+]
+
+[project.optional-dependencies]
+yaml = ["pyyaml>=6.0"]
+redis = ["redis>=5.0.0"]
+server = ["fastapi>=0.115.0", "uvicorn>=0.30.0"]
+otel = ["opentelemetry-api>=1.25.0"]
+openai = ["openai>=1.40.0", "httpx>=0.27.0"]
+anthropic = ["anthropic>=0.34.0", "httpx>=0.27.0"]
+bedrock = ["boto3>=1.35.0"]
+gemini = ["google-genai>=0.3.0"]
+all = [
+    "pyyaml>=6.0",
+    "redis>=5.0.0",
+    "fastapi>=0.115.0",
+    "uvicorn>=0.30.0",
+    "opentelemetry-api>=1.25.0",
+    "openai>=1.40.0",
+    "anthropic>=0.34.0",
+    "boto3>=1.35.0",
+    "google-genai>=0.3.0",
+    "httpx>=0.27.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]

@@ -1,0 +1,52 @@
+service_name: "my-app-llm-gateway"
+redis_url: "redis://localhost:6379/0"
+ewma_alpha: 0.2
+sticky_session_bonus: 0.08
+
+circuit_breaker:
+  window_sec: 30.0
+  min_calls: 20
+  fail_rate_threshold: 0.20
+  slow_call_rate_threshold: 0.50
+  open_cooldown_sec: 30.0
+  half_open_probes_required: 3
+
+rate_limit:
+  default_tenant_tpm_capacity: 500000
+  default_tenant_tpm_refill_per_sec: 8333
+  retry_budget_ratio: 0.10
+  retry_budget_window_sec: 60.0
+  retry_budget_min_per_min: 10
+
+tiers:
+  tier1_reasoning:
+    allow_up_tier: false
+    max_fallback_hops: 3
+    p95_hedge_delay_ms: 2000
+    context_overflow_target: "tier3_long_context"
+    timeouts: { connect_ms: 2000, ttft_ms: 5000, inter_chunk_ms: 5000, total_ms: 30000 }
+    weights: { w_quality: 0.45, w_cost: 0.25, w_latency: 0.30 }
+    routes:
+      - { provider: "openai", model: "gpt-4o", family: "openai", regions: ["us"], baa: false, zdr: true, cost_in: 2.50, cost_out: 10.00, quality_score: 0.94, context_limit: 128000 }
+      - { provider: "bedrock", model: "anthropic.claude-3-7-sonnet", family: "anthropic", regions: ["us", "eu"], baa: true, zdr: true, cost_in: 3.00, cost_out: 15.00, quality_score: 0.96, context_limit: 200000 }
+      - { provider: "gemini", model: "gemini-2.5-pro", family: "gemini", regions: ["us", "eu"], baa: true, zdr: true, cost_in: 1.25, cost_out: 10.00, quality_score: 0.93, context_limit: 1000000 }
+
+  tier2_fast:
+    allow_up_tier: false
+    max_fallback_hops: 3
+    p95_hedge_delay_ms: 1200
+    timeouts: { connect_ms: 1500, ttft_ms: 3000, inter_chunk_ms: 3000, total_ms: 15000 }
+    weights: { w_quality: 0.30, w_cost: 0.40, w_latency: 0.30 }
+    routes:
+      - { provider: "openai", model: "gpt-4o-mini", family: "openai", regions: ["us"], baa: false, zdr: true, cost_in: 0.15, cost_out: 0.60, quality_score: 0.85, context_limit: 128000 }
+      - { provider: "gemini", model: "gemini-2.5-flash", family: "gemini", regions: ["us", "eu"], baa: true, zdr: true, cost_in: 0.15, cost_out: 0.60, quality_score: 0.86, context_limit: 1000000 }
+      - { provider: "anthropic", model: "claude-3-5-haiku", family: "anthropic", regions: ["us"], baa: false, zdr: true, cost_in: 0.80, cost_out: 4.00, quality_score: 0.87, context_limit: 200000 }
+
+  tier3_long_context:
+    allow_up_tier: false
+    max_fallback_hops: 2
+    p95_hedge_delay_ms: 3500
+    timeouts: { connect_ms: 2000, ttft_ms: 10000, inter_chunk_ms: 5000, total_ms: 45000 }
+    weights: { w_quality: 0.50, w_cost: 0.25, w_latency: 0.25 }
+    routes:
+      - { provider: "gemini", model: "gemini-2.5-pro", family: "gemini", regions: ["us", "eu"], baa: true, zdr: true, cost_in: 1.25, cost_out: 10.00, quality_score: 0.93, context_limit: 1000000 }
