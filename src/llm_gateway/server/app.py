@@ -59,7 +59,7 @@ def _build_state_store_from_env(config: GatewayConfig) -> StateStorePort:
     if not redis_url:
         return InMemoryStateStore()
     try:
-        import redis.asyncio as aioredis
+        import redis.asyncio as aioredis  # pyright: ignore[reportMissingImports]
 
         client = aioredis.from_url(redis_url, socket_timeout=0.05, socket_connect_timeout=0.5)
         return ResilientRedisStateStore(client)

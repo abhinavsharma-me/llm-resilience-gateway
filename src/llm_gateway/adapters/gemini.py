@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import importlib
 import time
 from typing import Any
 
@@ -22,7 +23,7 @@ class GeminiAdapter:
         if self._client is not None:
             return self._client
         try:
-            from google import genai
+            genai = importlib.import_module("google.genai")
         except ImportError as exc:
             raise ImportError(
                 "Gemini adapter requires 'google-genai'. "

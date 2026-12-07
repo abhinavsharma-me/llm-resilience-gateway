@@ -32,14 +32,20 @@ class OpenAIAdapter:
             return self._client
         try:
             import httpx
-            from openai import AsyncOpenAI
+            import openai
         except ImportError as exc:
             raise ImportError(
                 "OpenAI adapter requires 'openai' and 'httpx'. "
                 "Install with: pip install llm-resilience-gateway[openai]"
             ) from exc
-        timeout = httpx.Timeout(connect=connect_timeout_sec, read=read_timeout_sec, write=10.0, pool=5.0)
-        return AsyncOpenAI(api_key=self._api_key, base_url=self._base_url, timeout=timeout, max_retries=0)
+        timeout_cls: Any = getattr(openai, "Timeout", httpx.Timeout)
+        timeout = timeout_cls(connect=connect_timeout_sec, read=read_timeout_sec, write=10.0, pool=5.0)
+        return openai.AsyncOpenAI(
+            api_key=self._api_key,
+            base_url=self._base_url,
+            timeout=timeout,
+            max_retries=0,
+        )
 
     @staticmethod
     def translate_messages(messages: list[CanonicalMessage]) -> list[dict[str, Any]]:

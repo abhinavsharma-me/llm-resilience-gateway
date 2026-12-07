@@ -32,7 +32,7 @@ class AnthropicAdapter:
             return self._client
         try:
             import httpx
-            from anthropic import AsyncAnthropic
+            from anthropic import AsyncAnthropic  # pyright: ignore[reportMissingImports,reportAttributeAccessIssue]
         except ImportError as exc:
             raise ImportError(
                 "Anthropic adapter requires 'anthropic' and 'httpx'. "
